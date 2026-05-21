@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Kicau Mania</title>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    overflow:hidden;
+    background:black;
+    font-family:Arial, sans-serif;
+}
+
+/* =========================
+   WEBCAM
+========================= */
+
+#webcam{
+
+    width:100vw;
+    height:100vh;
+
+    object-fit:cover;
+
+    /* mirror camera */
+    transform:scaleX(-1);
+}
+
+/* =========================
+   GIF KUCING
+========================= */
+
+#kicau{
+
+    position:absolute;
+
+    bottom:20px;
+    right:20px;
+
+    width:400px;
+
+    display:none;
+
+    z-index:10;
+
+    /* biar lebih jelas */
+    opacity:1;
+
+    background:transparent;
+
+    border:none;
+    outline:none;
+    border-radius:0;
+
+    /* glow tipis */
+    filter:
+    drop-shadow(0 0 5px cyan);
+
+    image-rendering:auto;
+
+    pointer-events:none;
+}
+
+/* =========================
+   STATUS TEXT
+========================= */
+
+#statusText{
+
+    position:absolute;
+
+    bottom:20px;
+    left:20px;
+
+    font-size:28px;
+    font-weight:bold;
+
+    color:lime;
+
+    text-shadow:
+    0 0 10px lime;
+
+    z-index:10;
+}
+
+/* =========================
+   EFFECT FLASH
+========================= */
+
+.flash{
+
+    animation:flash 0.6s infinite;
+}
+
+@keyframes flash{
+
+    0%{
+        filter:brightness(1);
+    }
+
+    50%{
+        filter:brightness(1.12);
+    }
+
+    100%{
+        filter:brightness(1);
+    }
+
+}
+
+</style>
+</head>
+
+<body>
+
+<!-- WEBCAM -->
+<video id="webcam" autoplay playsinline></video>
+
+<!-- GIF KUCING -->
+<img id="kicau" src="kicau.gif">
+
+<!-- AUDIO -->
+<audio id="lagu" src="lagu_kicau_mania.mp3"></audio>
+
+<!-- STATUS -->
+<div id="statusText">
+👋 Tutup mulut dengan tangan kanan
+</div>
+
+<!-- MEDIAPIPE -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+<script>
+
+// =========================
+// ELEMENT
+// =========================
+
+const webcam =
+document.getElementById("webcam");
+
+const kicau =
+document.getElementById("kicau");
+
+const lagu =
+document.getElementById("lagu");
+
+const statusText =
+document.getElementById("statusText");
+
+// =========================
+// VARIABLE
+// =========================
+
+let poseTimer = 0;
+
+let laguAktif = false;
+
+// =========================
+// AKSES WEBCAM
+// =========================
+
+navigator.mediaDevices.getUserMedia({
+
+    video:true
+
+})
+
+.then(stream=>{
+
+    webcam.srcObject = stream;
+
+})
+
+.catch(err=>{
+
+    alert(
+        "Webcam Error : " + err
+    );
+
+});
+
+// =========================
+// MEDIAPIPE
+// =========================
+
+const pose = new Pose({
+
+    locateFile:(file)=>{
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`;
+    }
+
+});
+
+// =========================
+// OPTION
+// =========================
+
+pose.setOptions({
+
+    modelComplexity:1,
+
+    smoothLandmarks:true,
+
+    minDetectionConfidence:0.5,
+
+    minTrackingConfidence:0.5
+
+});
+
+// =========================
+// DETEKSI POSE
+// =========================
+
+pose.onResults(results=>{
+
+    if(!results.poseLandmarks){
+
+        return;
+    }
+
+    // =====================
+    // TITIK TUBUH
+    // =====================
+
+    const nose =
+    results.poseLandmarks[0];
+
+    const rightWrist =
+    results.poseLandmarks[16];
+
+    // =====================
+    // DETEKSI TANGAN
+    // KE MULUT
+    // =====================
+
+    let dekatMulut =
+
+        Math.abs(
+            rightWrist.x - nose.x
+        ) < 0.22
+
+        &&
+
+        Math.abs(
+            rightWrist.y - nose.y
+        ) < 0.22;
+
+    // =====================
+    // JIKA TERDETEKSI
+    // =====================
+
+    if(dekatMulut){
+
+        poseTimer = 25;
+
+        statusText.innerHTML =
+        "🔥 KICAUUUU 🔥";
+
+        // tampilkan gif
+        kicau.style.display =
+        "block";
+
+        // effect
+        document.body.classList.add(
+            "flash"
+        );
+
+        // play lagu
+        if(!laguAktif){
+
+            laguAktif = true;
+
+            lagu.currentTime = 0;
+
+            lagu.play()
+
+            .catch(err=>{
+
+                console.log(err);
+
+            });
+
+        }
+
+    }
+
+    // =====================
+    // JIKA TIDAK
+    // =====================
+
+    else{
+
+        poseTimer--;
+
+        if(poseTimer <= 0){
+
+            statusText.innerHTML =
+            "👋 Tutup mulut dengan tangan kanan";
+
+            // sembunyikan gif
+            kicau.style.display =
+            "none";
+
+            // hilangkan effect
+            document.body.classList.remove(
+                "flash"
+            );
+
+            // stop lagu
+            lagu.pause();
+
+            laguAktif = false;
+        }
+
+    }
+
+});
+
+// =========================
+// CAMERA LOOP
+// =========================
+
+const camera = new Camera(
+
+    webcam,
+
+    {
+
+        onFrame: async()=>{
+
+            await pose.send({
+
+                image:webcam
+
+            });
+
+        },
+
+        width:1280,
+        height:720
+
+    }
+
+);
+
+camera.start();
+
+</script>
+
+</body>
+</html>
